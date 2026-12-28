@@ -1,0 +1,47 @@
+[package]
+name = "xd75-flash"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-2.0-or-later"
+description = "Layout editor and firmware flasher for the XD75 keyboard, for Windows"
+repository = "https://github.com/dumheter/xd75-flash"
+
+[lib]
+name = "xd75_flash"
+
+[dependencies]
+eframe = { version = "0.38.1", default-features = false, features = ["default_fonts", "glow"] }
+rfd = "0.18.0"
+serde = { version = "1.0.230", features = ["derive"] }
+toml = "1.2.3"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.101.0", features = [
+    "Win32_Devices_DeviceAndDriverInstallation",
+    "Win32_Devices_Properties",
+    "Win32_Devices_Usb",
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_IO",
+    "Win32_System_Registry",
+    "Win32_System_Threading",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[dev-dependencies]
+egui_kittest = { version = "0.38.1", features = ["eframe", "wgpu", "snapshot"] }
+
+[profile.release]
+opt-level = 2
+lto = true
+codegen-units = 1
+strip = true
+
+[profile.dev.package."*"]
+opt-level = 2
+
+# The tests run the firmware in an emulator, which is slow without this.
+[profile.test]
+opt-level = 2

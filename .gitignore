@@ -1,0 +1,10 @@
+/target
+/.toolchain
+/firmware/build
+# Screenshots and recordings made while developing
+demo*
+# Written next to the exe
+/layouts
+/backups
+# The exe to use, with its layouts. target/ would lose them at a "cargo clean".
+/dist
