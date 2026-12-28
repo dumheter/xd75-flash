@@ -1,28 +1,34 @@
 //! Colours, fonts and small widgets shared by the whole window.
 
 use eframe::egui::{
-    self, Align2, Button, Color32, Context, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Frame, Margin, Response, RichText, Sense, Stroke, TextStyle, Ui, Vec2, WidgetInfo,
-    Role, vec2,
+    self, Align2, Button, Color32, Context, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, FontTweak, Frame, Margin, Response, RichText, Sense, Stroke, TextStyle, Ui, Vec2, WidgetInfo,
+    Role, epaint::text::VariationCoords, vec2,
 };
 use std::sync::Arc;
 
-pub const BACKGROUND: Color32 = Color32::from_rgb(0x13, 0x16, 0x1B);
-pub const PANEL: Color32 = Color32::from_rgb(0x19, 0x1D, 0x24);
-pub const CARD: Color32 = Color32::from_rgb(0x1F, 0x24, 0x2D);
-pub const RAISED: Color32 = Color32::from_rgb(0x2A, 0x31, 0x3D);
-pub const LINE: Color32 = Color32::from_rgb(0x33, 0x3B, 0x49);
-pub const TEXT: Color32 = Color32::from_rgb(0xE4, 0xE9, 0xF0);
-pub const WEAK: Color32 = Color32::from_rgb(0x9A, 0xA6, 0xB6);
-pub const ACCENT: Color32 = Color32::from_rgb(0x4A, 0xA3, 0xF0);
-pub const ACCENT_DARK: Color32 = Color32::from_rgb(0x1B, 0x62, 0xA5);
+pub const BACKGROUND: Color32 = Color32::from_rgb(0x16, 0x13, 0x11);
+pub const PANEL: Color32 = Color32::from_rgb(0x1D, 0x19, 0x16);
+pub const CARD: Color32 = Color32::from_rgb(0x25, 0x20, 0x1C);
+pub const RAISED: Color32 = Color32::from_rgb(0x33, 0x2C, 0x26);
+pub const LINE: Color32 = Color32::from_rgb(0x40, 0x37, 0x2F);
+pub const TEXT: Color32 = Color32::from_rgb(0xF0, 0xE8, 0xDB);
+pub const WEAK: Color32 = Color32::from_rgb(0xB5, 0xA7, 0x94);
+pub const ACCENT: Color32 = Color32::from_rgb(0xF2, 0xA3, 0x48);
+pub const ACCENT_DARK: Color32 = Color32::from_rgb(0xA3, 0x5A, 0x17);
 pub const GOOD: Color32 = Color32::from_rgb(0x55, 0xC5, 0x8A);
-pub const WARN: Color32 = Color32::from_rgb(0xF0, 0xB4, 0x4A);
+pub const WARN: Color32 = Color32::from_rgb(0xEB, 0xCB, 0x55);
 pub const BAD: Color32 = Color32::from_rgb(0xF2, 0x6D, 0x6D);
 
 const BOLD: &str = "bold";
+const KEYCAP: &str = "keycap";
 
 pub fn bold(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name(BOLD.into()))
+}
+
+/// Narrow, like the print on the keycaps.
+pub fn keycap(size: f32) -> FontId {
+    FontId::new(size, FontFamily::Name(KEYCAP.into()))
 }
 
 pub fn regular(size: f32) -> FontId {
@@ -56,7 +62,7 @@ pub fn install(ctx: &Context) {
         v.window_corner_radius = CornerRadius::same(12);
         v.menu_corner_radius = CornerRadius::same(8);
         v.extreme_bg_color = BACKGROUND;
-        v.text_edit_bg_color = Some(Color32::from_rgb(0x0D, 0x0F, 0x13));
+        v.text_edit_bg_color = Some(Color32::from_rgb(0x0F, 0x0D, 0x0B));
         v.faint_bg_color = CARD;
         v.weak_text_color = Some(WEAK);
         v.hyperlink_color = ACCENT;
@@ -69,10 +75,10 @@ pub fn install(ctx: &Context) {
         w.noninteractive.fg_stroke = Stroke::new(1.0, TEXT);
         w.noninteractive.bg_stroke = Stroke::new(1.0, LINE);
         for (state, fill, line) in [
-            (&mut w.inactive, RAISED, Color32::from_rgb(0x3A, 0x43, 0x52)),
-            (&mut w.hovered, Color32::from_rgb(0x35, 0x3E, 0x4D), Color32::from_rgb(0x50, 0x5C, 0x70)),
-            (&mut w.active, Color32::from_rgb(0x3E, 0x49, 0x5B), ACCENT),
-            (&mut w.open, Color32::from_rgb(0x35, 0x3E, 0x4D), LINE),
+            (&mut w.inactive, RAISED, Color32::from_rgb(0x4A, 0x40, 0x37)),
+            (&mut w.hovered, Color32::from_rgb(0x40, 0x37, 0x2F), Color32::from_rgb(0x66, 0x59, 0x4C)),
+            (&mut w.active, Color32::from_rgb(0x4B, 0x40, 0x37), ACCENT),
+            (&mut w.open, Color32::from_rgb(0x40, 0x37, 0x2F), LINE),
         ] {
             state.bg_fill = fill;
             state.weak_bg_fill = fill;
@@ -82,7 +88,7 @@ pub fn install(ctx: &Context) {
             state.expansion = 0.0;
         }
         // Empty checkboxes and slider rails.
-        style.visuals.widgets.inactive.bg_fill = Color32::from_rgb(0x46, 0x51, 0x62);
+        style.visuals.widgets.inactive.bg_fill = Color32::from_rgb(0x5A, 0x4E, 0x43);
     });
 }
 
@@ -90,11 +96,14 @@ pub fn install(ctx: &Context) {
 fn fonts() -> FontDefinitions {
     let mut fonts = FontDefinitions::default();
     let dir = std::env::var_os("WINDIR").map_or_else(|| "C:\\Windows".into(), std::path::PathBuf::from).join("Fonts");
-    let mut load = |file: &str| {
+    let mut load_as = |file: &str, tweak: FontTweak| {
         let data = std::fs::read(dir.join(file)).ok()?;
-        fonts.font_data.insert(file.to_owned(), Arc::new(FontData::from_owned(data)));
+        fonts.font_data.insert(file.to_owned(), Arc::new(FontData::from_owned(data).tweak(tweak)));
         Some(file.to_owned())
     };
+    let coords = VariationCoords::new([(b"wdth", 75.0), (b"wght", 600.0)]);
+    let narrow = load_as("bahnschrift.ttf", FontTweak { coords, ..Default::default() });
+    let mut load = |file: &str| load_as(file, FontTweak::default());
     let text = load("segoeui.ttf");
     let semibold = load("seguisb.ttf");
     // Symbols, then the Japanese and Korean key names.
@@ -102,7 +111,9 @@ fn fonts() -> FontDefinitions {
     let defaults = fonts.families.get(&FontFamily::Proportional).cloned().unwrap_or_default();
     let family = |first: Option<String>| first.into_iter().chain(others.iter().cloned()).chain(defaults.iter().cloned()).collect::<Vec<_>>();
     fonts.families.insert(FontFamily::Proportional, family(text.clone()));
-    fonts.families.insert(FontFamily::Name(BOLD.into()), family(semibold.or(text)));
+    fonts.families.insert(FontFamily::Name(BOLD.into()), family(semibold.clone().or(text)));
+    let keycap = narrow.into_iter().chain(family(semibold)).collect();
+    fonts.families.insert(FontFamily::Name(KEYCAP.into()), keycap);
     fonts
 }
 

@@ -24,7 +24,7 @@ fn main() -> eframe::Result {
     eframe::run_native("xd75-flash", options, Box::new(|cc| Ok(Box::new(App::new(&cc.egui_ctx, &Library::default_dir(), || Box::new(usb::Usb))))))
 }
 
-/// A blue keycap on a black case.
+/// An orange keycap on a bamboo case.
 #[cfg(windows)]
 fn icon() -> (Vec<u8>, u32) {
     const SIZE: u32 = 64;
@@ -37,11 +37,11 @@ fn icon() -> (Vec<u8>, u32) {
         .flat_map(|i| {
             let (x, y) = (i % SIZE, i / SIZE);
             if inside(x, y + 3, 16, 48) {
-                [0x3B, 0x8C, 0xD8, 0xFF]
+                [0xF0, 0xA2, 0x44, 0xFF]
             } else if inside(x, y, 10, 54) {
-                [0x1F, 0x5F, 0x9E, 0xFF]
+                [0x9A, 0x62, 0x26, 0xFF]
             } else if inside(x, y, 2, 62) {
-                [0x14, 0x16, 0x1B, 0xFF]
+                [0xE6, 0xBE, 0x84, 0xFF]
             } else {
                 [0; 4]
             }

@@ -19,14 +19,33 @@ pub fn find(id: &str) -> Option<&'static Keyboard> {
     KEYBOARDS.iter().find(|k| k.id == id)
 }
 
-/// Whether the key has a blue cap on the keyboard that this was made for.
-pub fn is_accent(row: usize, col: usize) -> bool {
-    match row {
-        0 => col == 0 || col == COLS - 1,
-        2 | 3 => (6..=8).contains(&col),
-        4 => true,
-        _ => false,
+/// The colour of a keycap.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub enum Cap {
+    #[default]
+    Cream,
+    Gray,
+    Orange,
+    Coral,
+    Mint,
+}
+
+/// The cap that a key has on the keyboard that this was made for.
+pub fn cap(key: usize) -> Cap {
+    match (key / COLS, key % COLS) {
+        (0..=3, 0) | (0..=2, 14) | (3, 11 | 13) => Cap::Gray,
+        (0..=3, _) | (_, 0) => Cap::Cream,
+        (_, 1) => Cap::Orange,
+        (_, 3 | 11) => Cap::Coral,
+        (_, 6 | 7) => Cap::Mint,
+        _ => Cap::Gray,
     }
+}
+
+/// Whether the key has a bump on that keyboard, to find it by touch: under the
+/// index fingers, and under the thumbs.
+pub fn has_bump(key: usize) -> bool {
+    matches!((key / COLS, key % COLS), (2 | 4, 4 | 7))
 }
 
 /// Name and explanation of each single-colour light, in firmware order.

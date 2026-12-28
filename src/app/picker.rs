@@ -2,7 +2,7 @@
 
 use super::board::{self, Look};
 use super::theme::{self, WEAK};
-use crate::keyboard::COLS;
+use crate::keyboard::{self, COLS};
 use crate::keycodes::{self, Action, Group, KC_NO, KC_TRNS, KEYS, Keycode, MOD_ALT, MOD_CTRL, MOD_GUI, MOD_RIGHT, MOD_SHIFT};
 use crate::layout::Layout;
 use eframe::egui::{self, ComboBox, RichText, ScrollArea, TextEdit, Ui, vec2};
@@ -184,7 +184,7 @@ pub fn inspector(ui: &mut Ui, state: &mut State, layout: &Layout, layer: usize, 
 
     ui.horizontal(|ui| {
         let (rect, _) = ui.allocate_exact_size(egui::Vec2::splat(64.0), egui::Sense::hover());
-        let look = Look { accent: crate::keyboard::is_accent(key / COLS, key % COLS), crossed: code == KC_NO, ..Default::default() };
+        let look = Look { cap: keyboard::cap(key), bump: keyboard::has_bump(key), crossed: code == KC_NO, ..Default::default() };
         board::keycap(ui.painter(), rect, &keycodes::legend(code, layout.language, &layer_name), look);
         ui.vertical(|ui| {
             ui.label(RichText::new(format!("Row {}, key {}", key / COLS + 1, key % COLS + 1)).font(theme::bold(15.0)));

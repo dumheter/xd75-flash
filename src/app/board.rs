@@ -2,21 +2,22 @@
 
 use super::effects::{self, Locks};
 use super::theme::{self, ACCENT, mix};
-use crate::keyboard::{self, COLS, KEYS, ROWS};
-use crate::keycodes::{self, KC_NO, KC_TRNS, Keycode, Legend};
+use crate::keyboard::{self, COLS, Cap, KEYS, ROWS};
+use crate::keycodes::{self, Action, Group, KC_NO, KC_TRNS, Keycode, Legend};
 use crate::layout::{Layout, Rgb};
 use eframe::egui::{
-    self, Align, Align2, Color32, CornerRadius, FontId, Galley, Mesh, Order, Painter, Pos2, Rect, Response, Sense, Shape, Stroke, StrokeKind, Ui, WidgetInfo, Role, epaint, pos2, vec2,
+    self, Align2, Color32, CornerRadius, Galley, Mesh, Order, Painter, Pos2, Rect, Response, Sense, Shape, Stroke, StrokeKind, Ui, WidgetInfo, Role, epaint, pos2, vec2,
 };
 use std::sync::Arc;
 
-const CASE: Color32 = Color32::from_rgb(0x0B, 0x0C, 0x0E);
-const CASE_EDGE: Color32 = Color32::from_rgb(0x2B, 0x2E, 0x34);
-const PLATE: Color32 = Color32::from_rgb(0x12, 0x13, 0x16);
-const WHITE_CAP: Color32 = Color32::from_rgb(0xEE, 0xF0, 0xF3);
-const BLUE_CAP: Color32 = Color32::from_rgb(0x1F, 0x5F, 0x9E);
-const WHITE_INK: Color32 = Color32::from_rgb(0x36, 0x3D, 0x48);
-const BLUE_INK: Color32 = Color32::from_rgb(0xDC, 0xEB, 0xFA);
+const BAMBOO: Color32 = Color32::from_rgb(0xC8, 0x96, 0x58);
+const BAMBOO_DARK: Color32 = Color32::from_rgb(0x8A, 0x5C, 0x2A);
+const BAMBOO_LIGHT: Color32 = Color32::from_rgb(0xE6, 0xBE, 0x84);
+const PLATE: Color32 = Color32::from_rgb(0x17, 0x13, 0x10);
+/// Shadows on the caps, which are warm like the light on them.
+const SHADE: Color32 = Color32::from_rgb(0x3E, 0x2C, 0x1A);
+const INK: Color32 = Color32::from_rgb(0x2A, 0x25, 0x22);
+const NOTE_INK: Color32 = Color32::from_rgb(0xA8, 0x4A, 0x2C);
 
 /// Around the keys, in key widths: room for the glow, and the case.
 const GLOW: f32 = 0.62;
@@ -104,8 +105,9 @@ impl Board<'_> {
     fn case(&self, painter: &Painter, case: Rect, keys: Rect, unit: f32) {
         let round = CornerRadius::same((unit * 0.2) as u8);
         painter.add(epaint::Shadow { offset: [0, 6], blur: 24, spread: 0, color: Color32::from_black_alpha(120) }.as_shape(case, round));
-        painter.rect(case, round, CASE, Stroke::new(1.5, CASE_EDGE), StrokeKind::Inside);
-        painter.rect_filled(keys.expand(unit * 0.06), unit * 0.08, PLATE);
+        bamboo(painter, case, unit * 0.2);
+        let hole = keys.expand(unit * 0.06);
+        painter.rect(hole, unit * 0.08, PLATE, Stroke::new((unit * 0.03).max(1.0), BAMBOO_DARK), StrokeKind::Outside);
     }
 
     fn indicators(&self, ui: &Ui, painter: &Painter, case: Rect, keys: Rect, unit: f32, active: u16) {
@@ -117,7 +119,7 @@ impl Board<'_> {
             if on[i] {
                 glow(painter, at, unit * vec2(0.35, 0.35), [190, 225, 255], 0.9);
             }
-            let fill = if on[i] { Color32::from_rgb(0xEE, 0xF7, 0xFF) } else { Color32::from_rgb(0x2E, 0x32, 0x39) };
+            let fill = if on[i] { Color32::from_rgb(0xEE, 0xF7, 0xFF) } else { Color32::from_rgb(0x4A, 0x33, 0x1A) };
             painter.circle_filled(at, unit * 0.055, fill);
             let (name, _) = keyboard::INDICATOR_NAMES[i];
             ui.interact(Rect::from_center_size(at, egui::Vec2::splat(unit * 0.3)), ui.scope_id().with(("light", i)), Sense::hover())
@@ -155,7 +157,8 @@ impl Board<'_> {
         }
 
         let look = Look {
-            accent: keyboard::is_accent(row, col),
+            cap: keyboard::cap(key),
+            bump: keyboard::has_bump(key),
             faded: inherited,
             crossed: own == KC_NO && self.layer > 0,
             hovered: response.hovered() && !response.dragged(),
@@ -195,6 +198,23 @@ impl Board<'_> {
 fn cell(keys: Rect, unit: f32, key: usize) -> Rect {
     let at = vec2((key % COLS) as f32, (key / COLS) as f32) * unit;
     Rect::from_min_size(keys.min + at, egui::Vec2::splat(unit))
+}
+
+/// A plank with its grain along the keyboard.
+fn bamboo(painter: &Painter, rect: Rect, round: f32) {
+    painter.rect_filled(rect, round, BAMBOO);
+    let lines = (rect.height() / 2.0) as usize;
+    for i in 0..lines {
+        let y = rect.top() + (i as f32 + 0.5) * rect.height() / lines as f32;
+        // The rounded corners cut the lines short.
+        let into = (round - (y - rect.top()).min(rect.bottom() - y)).max(0.0);
+        let x = round - (round * round - into * into).max(0.0).sqrt() + 1.0;
+        // Looks random, but stays the same from frame to frame.
+        let tone = ((i * i * 37 + i * 101) % 97) as f32 / 97.0;
+        let color = if tone < 0.5 { mix(BAMBOO, BAMBOO_DARK, (0.5 - tone) * 0.6) } else { mix(BAMBOO, BAMBOO_LIGHT, (tone - 0.5) * 0.9) };
+        painter.hline(rect.left() + x..=rect.right() - x, y, Stroke::new(1.2, color));
+    }
+    painter.rect_stroke(rect, round, Stroke::new(1.0, BAMBOO_DARK), StrokeKind::Inside);
 }
 
 /// The LEDs shine out from under the case. Where exactly is not known, so they
@@ -240,7 +260,8 @@ fn glow(painter: &Painter, center: Pos2, radius: egui::Vec2, [r, g, b]: Rgb, str
 
 #[derive(Clone, Copy, Default)]
 pub struct Look {
-    pub accent: bool,
+    pub cap: Cap,
+    pub bump: bool,
     pub faded: bool,
     pub crossed: bool,
     pub hovered: bool,
@@ -248,20 +269,46 @@ pub struct Look {
     pub selected: bool,
 }
 
+fn cap_color(cap: Cap) -> Color32 {
+    match cap {
+        Cap::Cream => Color32::from_rgb(0xE6, 0xDB, 0xC1),
+        Cap::Gray => Color32::from_rgb(0xB1, 0xB0, 0xAF),
+        Cap::Orange => Color32::from_rgb(0xF0, 0xA2, 0x44),
+        Cap::Coral => Color32::from_rgb(0xDC, 0x77, 0x61),
+        Cap::Mint => Color32::from_rgb(0xBD, 0xD2, 0xBB),
+    }
+}
+
+/// The cap for a key in the list, which has no place on the keyboard.
+fn cap_for(code: Keycode) -> Cap {
+    if Action::decode(code).layer().is_some() {
+        return Cap::Coral;
+    }
+    match keycodes::key(code) {
+        // Enter, Escape, Backspace, Tab and Space are in with the punctuation.
+        Some(k) if matches!(k.group, Group::Letter | Group::Punctuation) && !matches!(code, 0x28..=0x2C) => Cap::Cream,
+        _ => Cap::Gray,
+    }
+}
+
 /// Draws a keycap seen from above: the skirt, and the top face with the legend.
 pub fn keycap(painter: &Painter, cell: Rect, legend: &Legend, look: Look) {
     let unit = cell.height();
-    let (cap, ink) = if look.accent { (BLUE_CAP, BLUE_INK) } else { (WHITE_CAP, WHITE_INK) };
-    let mut cap = if look.faded { mix(cap, PLATE, 0.72) } else { cap };
-    let ink = if look.faded { mix(if look.accent { BLUE_INK } else { Color32::WHITE }, cap, 0.45) } else { ink };
+    let mut cap = cap_color(look.cap);
+    let (mut ink, mut note_ink) = (INK, if look.cap == Cap::Cream { NOTE_INK } else { INK });
+    if look.faded {
+        cap = mix(cap, PLATE, 0.76);
+        ink = mix(cap_color(Cap::Cream), cap, 0.4);
+        note_ink = mix(ACCENT, cap, 0.3);
+    }
     if look.hovered {
-        cap = mix(cap, if look.accent || look.faded { Color32::WHITE } else { ACCENT }, 0.14);
+        cap = mix(cap, Color32::WHITE, if look.faded { 0.12 } else { 0.35 });
     }
     let outer = cell.shrink(unit * 0.022);
     let round = unit * 0.1;
-    painter.rect_filled(outer, round, mix(cap, Color32::BLACK, 0.2));
+    painter.rect_filled(outer, round, mix(cap, SHADE, 0.3));
     let push = if look.pressed { unit * 0.02 } else { 0.0 };
-    let face = Rect::from_min_max(outer.min + vec2(unit * 0.1, unit * 0.045 + push), outer.max - vec2(unit * 0.1, unit * 0.16 - push));
+    let face = Rect::from_min_max(outer.min + vec2(unit * 0.1, unit * 0.045 + push), outer.max - vec2(unit * 0.1, unit * 0.17 - push));
     // Light falls from above: the upper side of the skirt is bright, the lower dark.
     let cut = round * 0.3;
     let inset = round * 0.5;
@@ -276,12 +323,17 @@ pub fn keycap(painter: &Painter, cell: Rect, legend: &Legend, look: Look) {
         ];
         painter.add(Shape::convex_polygon(points, shade, Stroke::NONE));
     };
-    side(outer.top(), 1.0, face.top() + inset, mix(cap, Color32::BLACK, 0.08));
-    side(outer.bottom(), -1.0, face.bottom() - inset, mix(cap, Color32::BLACK, 0.34));
-    painter.rect_filled(face, round * 1.1, mix(cap, Color32::WHITE, if look.faded { 0.03 } else { 0.1 }));
-    painter.rect_filled(face.shrink(unit * 0.02), round, cap);
+    side(outer.top(), 1.0, face.top() + inset, mix(cap, SHADE, 0.12));
+    side(outer.bottom(), -1.0, face.bottom() - inset, mix(cap, SHADE, 0.48));
+    painter.rect_filled(face, round * 1.3, mix(cap, Color32::WHITE, if look.faded { 0.04 } else { 0.28 }));
+    painter.rect_filled(face.shrink(unit * 0.02), round * 1.2, cap);
 
-    draw_legend(painter, face.shrink2(vec2(unit * 0.045, unit * 0.045)), legend, ink, if look.accent || look.faded { Color32::from_rgb(0x9C, 0xCF, 0xFF) } else { theme::ACCENT_DARK });
+    if look.bump {
+        let at = face.center() + vec2(0.0, unit * 0.06);
+        painter.circle_filled(at + vec2(0.0, unit * 0.012), unit * 0.085, mix(cap, SHADE, 0.22));
+        painter.circle_filled(at, unit * 0.078, mix(cap, Color32::WHITE, if look.faded { 0.08 } else { 0.3 }));
+    }
+    draw_legend(painter, face.shrink2(vec2(unit * 0.075, unit * 0.035)), legend, ink, note_ink);
     if look.crossed {
         let r = unit * 0.08;
         let stroke = Stroke::new(unit * 0.028, mix(ink, cap, 0.55));
@@ -290,33 +342,51 @@ pub fn keycap(painter: &Painter, cell: Rect, legend: &Legend, look: Look) {
         }
     }
     if look.selected {
-        painter.rect_stroke(outer, round, Stroke::new((unit * 0.05).max(2.0), ACCENT), StrokeKind::Middle);
+        // The dark line keeps the ring apart from an orange cap.
+        let width = (unit * 0.05).max(2.0);
+        painter.rect_stroke(outer.shrink(width * 0.75), round, Stroke::new(width * 0.5, PLATE), StrokeKind::Middle);
+        painter.rect_stroke(outer, round, Stroke::new(width, ACCENT), StrokeKind::Middle);
     }
 }
 
+/// The text as keycaps have it: small letters, and names for the arrows.
+fn printed(legend: &Legend) -> String {
+    match legend.main.as_str() {
+        "←" => "left".to_owned(),
+        "↑" => "up".to_owned(),
+        "→" => "right".to_owned(),
+        "↓" => "down".to_owned(),
+        "Bksp" => "bspc".to_owned(),
+        // With a note, this can be the name of a layer.
+        "Win" if legend.note.is_empty() => "meta".to_owned(),
+        "R Win" if legend.note.is_empty() => "r meta".to_owned(),
+        other => other.to_lowercase(),
+    }
+}
+
+/// Everything starts at the left edge, from the top.
 fn draw_legend(painter: &Painter, face: Rect, legend: &Legend, ink: Color32, note_ink: Color32) {
     let (w, h) = (face.width(), face.height());
-    let put = |galley: Option<Arc<Galley>>, center: Pos2| {
-        if let Some(galley) = galley {
-            painter.galley(pos2(center.x, center.y - galley.size().y / 2.0), galley, ink);
+    let main = printed(legend);
+    let is_symbol = main.chars().count() == 1;
+    let put = |text: &str, top: f32, height: f32, size: f32, color: Color32| {
+        if let Some(galley) = fit(painter, text, w, h * height, h * size, color) {
+            painter.galley(pos2(face.left(), face.top() + h * top), galley, color);
         }
     };
-    let is_symbol = |t: &str| t.chars().count() == 1;
-    let part = |top: f32, bottom: f32| pos2(face.center().x, face.top() + h * (top + bottom) / 2.0);
     if !legend.note.is_empty() {
-        let size = if is_symbol(&legend.main) { 0.46 } else { 0.27 };
-        put(fit(painter, &legend.main, w, h * 0.64, h * size, ink), part(0.0, 0.64));
-        put(fit(painter, &legend.note, w, h * 0.3, h * 0.215, note_ink), part(0.7, 1.0));
+        put(&main, 0.0, 0.66, if is_symbol { 0.48 } else { 0.36 }, ink);
+        if let Some(galley) = fit(painter, &legend.note.to_lowercase(), w, h * 0.36, h * 0.32, note_ink) {
+            painter.galley(pos2(face.left(), face.bottom() - galley.size().y), galley, note_ink);
+        }
     } else if !legend.shift.is_empty() {
-        put(fit(painter, legend.shift, w, h * 0.5, h * 0.37, ink), part(0.0, 0.5));
-        put(fit(painter, &legend.main, w, h * 0.5, h * 0.37, ink), part(0.5, 1.0));
-        if let Some(galley) = fit(painter, legend.altgr, w, h * 0.45, h * 0.3, note_ink) {
-            let at = pos2(face.right() - galley.size().x / 2.0, face.top() + h * 0.75 - galley.size().y / 2.0);
-            painter.galley(at, galley, note_ink);
+        put(legend.shift, 0.0, 0.5, 0.41, ink);
+        put(&main, 0.49, 0.5, 0.41, ink);
+        if let Some(galley) = fit(painter, legend.altgr, w, h * 0.5, h * 0.34, note_ink) {
+            painter.galley(pos2(face.right() - galley.size().x, face.top() + h * 0.53), galley, note_ink);
         }
     } else {
-        let size = if is_symbol(&legend.main) { 0.54 } else { 0.3 };
-        put(fit(painter, &legend.main, w, h, h * size, ink), face.center());
+        put(&main, 0.0, 1.0, if is_symbol { 0.54 } else { 0.38 }, ink);
     }
 }
 
@@ -326,9 +396,7 @@ fn fit(painter: &Painter, text: &str, width: f32, height: f32, size: f32, color:
         return None;
     }
     let lay = |text: &str, size: f32| {
-        let mut job = egui::text::LayoutJob::simple(text.to_owned(), FontId { size, ..theme::bold(size) }, color, f32::INFINITY);
-        job.halign = Align::Center;
-        painter.layout_job(job)
+        painter.layout_no_wrap(text.to_owned(), theme::keycap(size), color)
     };
     let fits = |g: &Galley| g.size().x <= width && g.size().y <= height * 1.12;
     let mut size = size;
@@ -351,7 +419,7 @@ pub fn key_button(ui: &mut Ui, layout: &Layout, code: Keycode, size: f32, select
     response.widget_info(|| WidgetInfo::selected(Role::Button, true, selected, keycodes::format(code)));
     if ui.is_rect_visible(rect) {
         let look = Look {
-            accent: code >= 0x100 || matches!(keycodes::key(code), Some(k) if !matches!(k.group, keycodes::Group::Letter | keycodes::Group::Punctuation)),
+            cap: cap_for(code),
             crossed: code == KC_NO,
             hovered: response.hovered(),
             pressed: response.is_pointer_button_down_on(),
@@ -373,14 +441,14 @@ pub fn key_button(ui: &mut Ui, layout: &Layout, code: Keycode, size: f32, select
 /// Shows the dragged key under the pointer.
 pub fn drag_ghost(ctx: &egui::Context, layout: &Layout, layer: usize) {
     let (Some(drag), Some(pointer)) = (egui::DragAndDrop::payload::<Drag>(ctx), ctx.pointer_hover_pos()) else { return };
-    let code = match *drag {
-        Drag::Key(key) => layout.resolve(active_layers(layer), key).1,
-        Drag::Code(code) => code,
+    let (code, cap) = match *drag {
+        Drag::Key(key) => (layout.resolve(active_layers(layer), key).1, keyboard::cap(key)),
+        Drag::Code(code) => (code, cap_for(code)),
     };
     let painter = ctx.layer_painter(egui::LayerId::new(Order::Tooltip, egui::Id::unique("dragged key")));
     let rect = Rect::from_center_size(pointer, egui::Vec2::splat(56.0));
     painter.add(epaint::Shadow { offset: [0, 4], blur: 14, spread: 0, color: Color32::from_black_alpha(140) }.as_shape(rect, 6.0));
-    keycap(&painter, rect, &keycodes::legend(code, layout.language, &|l| layout.layer_name(l)), Look { selected: true, ..Default::default() });
+    keycap(&painter, rect, &keycodes::legend(code, layout.language, &|l| layout.layer_name(l)), Look { cap, selected: true, ..Default::default() });
     ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
 }
 
@@ -389,11 +457,12 @@ pub fn mini(ui: &mut Ui, width: f32, marked: &[usize], strength: f32) -> Respons
     let unit = width / (COLS as f32 + 2.0 * BEZEL);
     let (rect, response) = ui.allocate_exact_size(vec2(width, unit * (ROWS as f32 + 2.0 * BEZEL)), Sense::hover());
     let painter = ui.painter();
-    painter.rect(rect, unit * 0.3, CASE, Stroke::new(1.0, CASE_EDGE), StrokeKind::Inside);
+    bamboo(painter, rect, unit * 0.3);
     let keys = rect.shrink(unit * BEZEL);
+    painter.rect_filled(keys, 0.0, PLATE);
     for key in 0..KEYS {
         let cap = cell(keys, unit, key).shrink(unit * 0.06);
-        let color = if keyboard::is_accent(key / COLS, key % COLS) { BLUE_CAP } else { WHITE_CAP };
+        let color = cap_color(keyboard::cap(key));
         let color = if marked.is_empty() { color } else { mix(color, PLATE, 0.6) };
         painter.rect_filled(cap, unit * 0.14, color);
         if marked.contains(&key) {

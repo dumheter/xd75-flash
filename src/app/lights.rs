@@ -191,7 +191,7 @@ fn led_button(ui: &mut Ui, i: usize, color: Option<Rgb>, selected: bool) -> egui
     response.widget_info(|| WidgetInfo::selected(Role::Button, true, selected, format!("Select LED {}", i + 1)));
     let edge = if selected { Stroke::new(3.0, ACCENT) } else { Stroke::new(1.5, if response.hovered() { WEAK } else { LINE }) };
     let painter = ui.painter();
-    let [r, g, b] = color.unwrap_or([0x19, 0x1D, 0x24]);
+    let [r, g, b] = color.unwrap_or([0x1D, 0x19, 0x16]);
     painter.circle(rect.center(), 15.0, Color32::from_rgb(r, g, b), edge);
     if color.is_none() {
         painter.line_segment([rect.center() + vec2(-8.0, 8.0), rect.center() + vec2(8.0, -8.0)], Stroke::new(1.5, LINE));
